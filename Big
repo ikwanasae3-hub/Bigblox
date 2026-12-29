@@ -1,0 +1,282 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ลบ GUI เก่าถ้ามีรันซ้ำ
+if PlayerGui:FindFirstChild("CustomAvatarGUI") then
+    PlayerGui.CustomAvatarGUI:Destroy()
+end
+
+local State = {
+    BigBlock = false,
+    Levitate = false,
+    Minimized = false
+}
+
+local OriginalData = {
+    Scales = {},
+    HipHeight = 2,
+    PartSizes = {},
+    MotorC0 = {},
+}
+
+-- สร้าง ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CustomAvatarGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+-- กรอบหลัก
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 220, 0, 145)
+MainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
+
+-- แถบด้านบน (สำหรับลากย้ายบนมือถือ)
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 34)
+TopBar.BackgroundColor3 = Color3.fromRGB(32, 35, 44)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+
+local TopCorner = Instance.new("UICorner")
+TopCorner.CornerRadius = UDim.new(0, 10)
+TopCorner.Parent = TopBar
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -40, 1, 0)
+Title.Position = UDim2.new(0, 12, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "Avatar Menu"
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.Parent = TopBar
+
+-- ปุ่มย่อ/ขยาย (-)
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 28, 0, 24)
+MinBtn.Position = UDim2.new(1, -34, 0, 5)
+MinBtn.BackgroundColor3 = Color3.fromRGB(55, 60, 75)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.Parent = TopBar
+
+local MinCorner = Instance.new("UICorner")
+MinCorner.CornerRadius = UDim.new(0, 6)
+MinCorner.Parent = MinBtn
+
+-- กล่องเก็บปุ่ม
+local ContentFrame = Instance.new("Frame")
+ContentFrame.Size = UDim2.new(1, 0, 1, -34)
+ContentFrame.Position = UDim2.new(0, 0, 0, 34)
+ContentFrame.BackgroundTransparency = 1
+ContentFrame.Parent = MainFrame
+
+-- ปุ่มที่ 1: บล็อกใหญ่
+local BtnBigBlock = Instance.new("TextButton")
+BtnBigBlock.Size = UDim2.new(0.88, 0, 0, 40)
+BtnBigBlock.Position = UDim2.new(0.06, 0, 0, 10)
+BtnBigBlock.BackgroundColor3 = Color3.fromRGB(50, 54, 66)
+BtnBigBlock.Text = "1. บล็อกใหญ่: ปิด"
+BtnBigBlock.TextColor3 = Color3.fromRGB(255, 255, 255)
+BtnBigBlock.Font = Enum.Font.GothamSemibold
+BtnBigBlock.TextSize = 13
+BtnBigBlock.Parent = ContentFrame
+
+local Corner1 = Instance.new("UICorner")
+Corner1.CornerRadius = UDim.new(0, 8)
+Corner1.Parent = BtnBigBlock
+
+-- ปุ่มที่ 2: ลอยตัว & ก้มวิ่ง
+local BtnLevitate = Instance.new("TextButton")
+BtnLevitate.Size = UDim2.new(0.88, 0, 0, 40)
+BtnLevitate.Position = UDim2.new(0.06, 0, 0, 58)
+BtnLevitate.BackgroundColor3 = Color3.fromRGB(50, 54, 66)
+BtnLevitate.Text = "2. ลอยตัว/ก้มวิ่ง: ปิด"
+BtnLevitate.TextColor3 = Color3.fromRGB(255, 255, 255)
+BtnLevitate.Font = Enum.Font.GothamSemibold
+BtnLevitate.TextSize = 13
+BtnLevitate.Parent = ContentFrame
+
+local Corner2 = Instance.new("UICorner")
+Corner2.CornerRadius = UDim.new(0, 8)
+Corner2.Parent = BtnLevitate
+
+-- ระบบลาก GUI รองรับทั้ง Touch (มือถือ) และ Mouse
+local dragging, dragInput, dragStart, startPos
+TopBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+TopBar.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- กดย่อ/ขยาย GUI
+MinBtn.MouseButton1Click:Connect(function()
+    State.Minimized = not State.Minimized
+    ContentFrame.Visible = not State.Minimized
+    if State.Minimized then
+        MainFrame.Size = UDim2.new(0, 220, 0, 34)
+        MinBtn.Text = "+"
+    else
+        MainFrame.Size = UDim2.new(0, 220, 0, 145)
+        MinBtn.Text = "-"
+    end
+end)
+
+-- ฟังก์ชันสลับขนาดบล็อกใหญ่
+local function ApplyBigBlock(character, enable)
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    if humanoid.RigType == Enum.HumanoidRigType.R15 then
+        local scaleNames = {"BodyDepthScale", "BodyHeightScale", "BodyWidthScale", "HeadScale"}
+        for _, name in ipairs(scaleNames) do
+            local scaleObj = humanoid:FindFirstChild(name)
+            if scaleObj and scaleObj:IsA("NumberValue") then
+                if enable then
+                    if OriginalData.Scales[name] == nil then
+                        OriginalData.Scales[name] = scaleObj.Value
+                    end
+                    if name == "BodyWidthScale" or name == "BodyDepthScale" then
+                        scaleObj.Value = OriginalData.Scales[name] * 1.9
+                    elseif name == "BodyHeightScale" then
+                        scaleObj.Value = OriginalData.Scales[name] * 1.6
+                    else
+                        scaleObj.Value = OriginalData.Scales[name] * 1.15
+                    end
+                else
+                    if OriginalData.Scales[name] ~= nil then
+                        scaleObj.Value = OriginalData.Scales[name]
+                    end
+                end
+            end
+        end
+    else
+        local scaleFactor = 1.6
+        for _, part in ipairs(character:GetChildren()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                if enable then
+                    if not OriginalData.PartSizes[part.Name] then
+                        OriginalData.PartSizes[part.Name] = part.Size
+                    end
+                    part.Size = OriginalData.PartSizes[part.Name] * Vector3.new(scaleFactor, scaleFactor, scaleFactor)
+                else
+                    if OriginalData.PartSizes[part.Name] then
+                        part.Size = OriginalData.PartSizes[part.Name]
+                    end
+                end
+            end
+        end
+        if enable then
+            OriginalData.HipHeight = humanoid.HipHeight
+            humanoid.HipHeight = 1.5
+        else
+            humanoid.HipHeight = OriginalData.HipHeight or 0
+        end
+    end
+end
+
+-- ระบบลอยตัว & ก้มตอนวิ่ง
+local timeTick = 0
+RunService.RenderStepped:Connect(function(dt)
+    local character = LocalPlayer.Character
+    if not character then return end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not rootPart then return end
+
+    local rootJoint = rootPart:FindFirstChild("RootJoint")
+    if not rootJoint then
+        local lowerTorso = character:FindFirstChild("LowerTorso")
+        if lowerTorso then
+            rootJoint = lowerTorso:FindFirstChild("Root")
+        end
+    end
+    if not rootJoint then return end
+
+    if not OriginalData.MotorC0[rootJoint] then
+        OriginalData.MotorC0[rootJoint] = rootJoint.C0
+    end
+
+    local baseC0 = OriginalData.MotorC0[rootJoint]
+
+    if State.Levitate then
+        timeTick = timeTick + dt * 3.5
+        local floatOffset = math.sin(timeTick) * 0.45 + 0.65
+
+        local speed = Vector3.new(rootPart.Velocity.X, 0, rootPart.Velocity.Z).Magnitude
+        local tiltAngle = 0
+        if speed > 2 then
+            tiltAngle = -math.clamp(speed / 24, 0, 1) * math.rad(22)
+        end
+
+        local targetC0 = baseC0 * CFrame.new(0, floatOffset, 0) * CFrame.Angles(tiltAngle, 0, 0)
+        rootJoint.C0 = rootJoint.C0:Lerp(targetC0, math.clamp(dt * 10, 0, 1))
+    else
+        rootJoint.C0 = rootJoint.C0:Lerp(baseC0, math.clamp(dt * 10, 0, 1))
+    end
+end)
+
+-- กดปุ่มที่ 1
+BtnBigBlock.MouseButton1Click:Connect(function()
+    State.BigBlock = not State.BigBlock
+    BtnBigBlock.Text = State.BigBlock and "1. บล็อกใหญ่: เปิด" or "1. บล็อกใหญ่: ปิด"
+    BtnBigBlock.BackgroundColor3 = State.BigBlock and Color3.fromRGB(0, 155, 100) or Color3.fromRGB(50, 54, 66)
+    if LocalPlayer.Character then
+        ApplyBigBlock(LocalPlayer.Character, State.BigBlock)
+    end
+end)
+
+-- กดปุ่มที่ 2
+BtnLevitate.MouseButton1Click:Connect(function()
+    State.Levitate = not State.Levitate
+    BtnLevitate.Text = State.Levitate and "2. ลอยตัว/ก้มวิ่ง: เปิด" or "2. ลอยตัว/ก้มวิ่ง: ปิด"
+    BtnLevitate.BackgroundColor3 = State.Levitate and Color3.fromRGB(0, 120, 220) or Color3.fromRGB(50, 54, 66)
+end)
+
+-- คืนค่าตอนเกิดใหม่
+LocalPlayer.CharacterAdded:Connect(function(newChar)
+    OriginalData.Scales = {}
+    OriginalData.PartSizes = {}
+    OriginalData.MotorC0 = {}
+    task.wait(0.8)
+    if State.BigBlock then
+        ApplyBigBlock(newChar, true)
+    end
+end)
